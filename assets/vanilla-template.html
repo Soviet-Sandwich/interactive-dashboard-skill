@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Dashboard Demo — vanilla template</title>
+<!--
+  TEMPLATE: fake-but-coherent interactive dashboard demo, no framework.
+  Architecture (same as RevenueConsole.reference.tsx):
+    DATA  = hand-authored coherent dataset + derivation helpers
+    state = 5 slices: segment, selected record, detail tab, toggle map, pushed flag
+    render() = pure function of (state, DATA), re-run after every mutation
+  Reskin: swap the CSS custom properties + DATA. Keep the wiring.
+-->
+<style>
+  :root{
+    --bg:#0c0b09; --panel:#141310; --card:#1c1a15; --line:rgba(255,247,233,.10);
+    --ink:#f4efe4; --mut:#9b958a; --accent:#c9a227; --accent-2:#e6c558;
+    --radius:14px; font-size:15px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.5 "Inter",system-ui,sans-serif;padding:2rem}
+  .console{max-width:1100px;margin:0 auto;border:1px solid var(--line);border-radius:22px;background:var(--panel);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  /* top bar */
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:.7rem 1rem;border-bottom:1px solid var(--line);font-size:.75rem;color:var(--mut)}
+  .dots{display:flex;gap:6px}.dots span{width:10px;height:10px;border-radius:50%;background:rgba(255,247,233,.15)}
+  .brand{font-weight:700;color:var(--ink)}.brand small{font-weight:400;color:var(--mut);margin-left:.5rem}
+  .pulse{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:6px;animation:pulse 2s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  /* segment tabs */
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:.7rem 1rem;border-bottom:1px solid var(--line)}
+  .tabs button{border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:999px;padding:.35rem .8rem;font-size:.75rem;cursor:pointer}
+  .tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:transparent;font-weight:600}
+  .tabs .count{opacity:.6;margin-left:4px}
+  .blurb{padding:.4rem 1rem .7rem;font-size:.72rem;color:var(--mut)}
+  /* layout */
+  .grid{display:grid;gap:1rem;padding:1rem}
+  @media(min-width:960px){.grid{grid-template-columns:13rem minmax(0,1fr) 16rem}}
+  .panel{border:1px solid var(--line);border-radius:var(--radius);background:rgba(0,0,0,.25);padding:1rem}
+  .label{font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);font-weight:600}
+  /* record list */
+  .rows{margin-top:.6rem;display:flex;flex-direction:column;gap:4px}
+  .rows button{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:10px;padding:.5rem .6rem;color:var(--ink);cursor:pointer}
+  .rows button:hover{background:rgba(255,247,233,.04)}
+  .rows button[aria-current="true"]{background:var(--card);border-color:var(--line)}
+  .rows .top{display:flex;justify-content:space-between;font-size:.82rem;font-weight:500}
+  .rows .sub{display:flex;justify-content:space-between;font-size:.68rem;color:var(--mut);margin-top:2px}
+  /* detail */
+  .who{display:flex;gap:.7rem;align-items:flex-start}
+  .avatar{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:.8rem;flex:none}
+  .who h3{margin:0;font-size:1.05rem}.who .mail{font-size:.72rem;color:var(--mut)}
+  .dial{margin-left:auto;position:relative;width:64px;height:64px;flex:none}
+  .dial svg{transform:rotate(-90deg)}
+  .dial .num{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:1rem}
+  .views{display:inline-flex;margin-top:.9rem;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+  .views button{border:0;background:none;color:var(--mut);font-size:.72rem;padding:.3rem .8rem;border-radius:7px;cursor:pointer}
+  .views button[aria-selected="true"]{background:var(--ink);color:var(--bg);font-weight:600}
+  .body{margin-top:.9rem;min-height:180px;font-size:.8rem}
+  .stat-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .stat-strip div{background:var(--panel);padding:.5rem .6rem}
+  .stat-strip .k{font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+  .stat-strip .v{font-weight:600;font-variant-numeric:tabular-nums}
+  .factor{display:grid;grid-template-columns:1fr auto;gap:.7rem;align-items:center;margin-top:.6rem}
+  .factor .bar{height:4px;border-radius:2px;background:rgba(255,247,233,.08);margin-top:5px;overflow:hidden}
+  .factor .bar i{display:block;height:100%;border-radius:2px;background:color-mix(in srgb,var(--accent) 55%,transparent);transition:width .7s cubic-bezier(.22,1,.36,1)}
+  .factor .pts{font-weight:600;font-variant-numeric:tabular-nums;width:2.4rem;text-align:right}
+  .chip{display:inline-block;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:1px 6px;font-size:.62rem;color:var(--mut);margin-right:6px}
+  .tl{list-style:none;margin:.2rem 0 0;padding:0 0 0 .9rem;border-left:1px solid var(--line)}
+  .tl li{position:relative;padding:.3rem 0 .3rem .4rem;font-size:.76rem}
+  .tl li::before{content:"";position:absolute;left:-.9rem;top:.75rem;width:7px;height:7px;margin-left:-3px;border-radius:50%;background:var(--accent)}
+  .tl .t{color:var(--mut);display:inline-block;width:2.6rem}
+  /* next best action */
+  .nba{margin-top:1rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);padding:.8rem 1rem}
+  .nba p{margin:.4rem 0 .6rem;font-size:.82rem}
+  .cta{border:0;border-radius:999px;background:linear-gradient(120deg,var(--accent-2),var(--accent));color:#141310;font-weight:700;font-size:.75rem;padding:.45rem 1rem;cursor:pointer;transition:transform .15s}
+  .cta:hover{transform:translateY(-2px)}.cta:disabled{transform:none;cursor:default}
+  /* workflows */
+  .wf{border:1px solid var(--line);border-radius:11px;padding:.7rem;margin-top:.6rem;transition:opacity .3s}
+  .wf.off{opacity:.55}
+  .wf .head{display:flex;justify-content:space-between;gap:.5rem;align-items:flex-start}
+  .wf h4{margin:0;font-size:.82rem}.wf .trig{font-size:.66rem;color:var(--mut)}
+  .wf .money{font-size:.74rem;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+  .wf.off .money{text-decoration:line-through;color:var(--mut)}
+  .wf .enr{font-size:.62rem;color:var(--mut);text-align:right}
+  .switch{appearance:none;width:34px;height:19px;border-radius:999px;background:rgba(255,247,233,.15);position:relative;cursor:pointer;flex:none;transition:background .2s}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:left .2s}
+  .switch:checked{background:var(--accent)}.switch:checked::after{left:17px}
+  .total{margin-top:1rem;border:1px solid var(--line);border-radius:var(--radius);padding:.9rem 1rem;background:linear-gradient(140deg,rgba(201,162,39,.16),rgba(201,162,39,.04))}
+  .total .big{font-size:1.9rem;font-weight:800;font-variant-numeric:tabular-nums;background:linear-gradient(120deg,var(--accent-2),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .total .yr{font-size:.68rem;color:var(--mut)}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="console" id="console">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:.8rem">
+      <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="brand" id="storeName"></div>
+    </div>
+    <div><span class="pulse"></span><span id="storeMeta"></span></div>
+  </div>
+  <div class="tabs" id="tabs" role="group" aria-label="Segments"></div>
+  <div class="blurb" id="blurb"></div>
+  <div class="grid">
+    <div class="panel">
+      <div class="label">Records · <span id="segLabel"></span></div>
+      <div class="rows" id="rows"></div>
+    </div>
+    <div class="panel" id="detail"></div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between"><span class="label" style="color:var(--accent)">Playbooks</span><span class="label" id="liveCount"></span></div>
+      <div id="wfList"></div>
+      <div class="total">
+        <div class="label">Recoverable · this month</div>
+        <div class="big" id="totalUsd">$0</div>
+        <div class="yr" id="totalYr"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================ DATA ============================
+   Coherence rules — every record must obey these:
+     • value      ≈ activity × avg          (historical)
+     • risk       = Σ factor points          (explained, not asserted)
+     • recoverable(r) = predValue × risk%    (see helper)
+     • headline total = Σ recoverable over segment records whose
+       recommended playbook is currently toggled ON.               */
+const DATA = {
+  store: { name: "ATLAS", product: "Ops Console", meta: "4,218 accounts · rescored 06:00 UTC" },
+  segments: [
+    { id: "urgent",  label: "Urgent",  blurb: "About to breach — act now" },
+    { id: "waiting", label: "Waiting", blurb: "Queued for follow-up this week" },
+    { id: "all",     label: "All",     blurb: "The whole book, rescored" },
+  ],
+  playbooks: [
+    { id: "escalate",  name: "Auto-escalate",  trigger: "SLA < 4h · priority ≥ P2", channels: ["Slack","Zendesk"],  enrolled: 312, monthly: 8200 },
+    { id: "nudge",     name: "Renewal nudge",  trigger: "Contract ends in 30d",     channels: ["Email","HubSpot"],  enrolled: 145, monthly: 5400 },
+    { id: "callback",  name: "CS callback",    trigger: "CSAT drop ≥ 2 pts",        channels: ["Zendesk","Phone"], enrolled:  88, monthly: 3100 },
+  ],
+  segmentPlaybooks: { urgent: ["escalate","callback"], waiting: ["nudge"], all: ["escalate","nudge","callback"] },
+  records: [
+    { id:"r1", name:"Northline Co.", email:"ops@northline.io", segment:"urgent", tag:"AT-RISK",
+      stats:{ value:12400, items:34, avg:365, predValue:16800 }, risk:72, playbook:"escalate",
+      nba:"Escalate ticket #4811 to tier 2 — SLA breaches in 3h, renewal is in 22 days.",
+      factors:[
+        { pts:31, src:"Zendesk",  label:"P1 ticket open 11h, no response" },
+        { pts:24, src:"HubSpot",  label:"Renewal in 22 days — no touchpoint" },
+        { pts:17, src:"Product",  label:"Admin logins down 60% this month" },
+      ],
+      timeline:[
+        { t:"now", src:"Zendesk", text:"Ticket #4811 escalated to queue" },
+        { t:"−2d", src:"Product", text:"3 seats deactivated" },
+        { t:"−9d", src:"HubSpot", text:"Renewal reminder unopened" },
+      ]},
+    { id:"r2", name:"Verity Labs", email:"it@veritylabs.com", segment:"urgent", tag:"AT-RISK",
+      stats:{ value:8900, items:21, avg:424, predValue:11200 }, risk:64, playbook:"callback",
+      nba:"Queue a CS callback — CSAT fell from 9.1 to 6.8 after the March migration.",
+      factors:[
+        { pts:29, src:"Zendesk", label:"CSAT down 2.3 pts over 3 tickets" },
+        { pts:22, src:"Product", label:"Feature adoption stalled at 40%" },
+        { pts:13, src:"Email",   label:"Opens down 45% over 4 sends" },
+      ],
+      timeline:[
+        { t:"−1d", src:"Zendesk", text:"Ticket reopened, negative tone" },
+        { t:"−6d", src:"Product", text:"Weekly active users −18%" },
+      ]},
+    { id:"r3", name:"Harbor & Finch", email:"team@harborfinch.co", segment:"waiting", tag:"RENEWAL",
+      stats:{ value:15600, items:48, avg:325, predValue:19400 }, risk:38, playbook:"nudge",
+      nba:"Send the renewal nudge — contract ends in 27 days, usage is healthy.",
+      factors:[
+        { pts:26, src:"HubSpot", label:"Contract ends in 27 days" },
+        { pts:12, src:"Email",   label:"Last QBR was 4 months ago" },
+      ],
+      timeline:[
+        { t:"−3d", src:"Product", text:"New workspace created" },
+        { t:"−8d", src:"HubSpot", text:"Pricing page revisited twice" },
+      ]},
+    { id:"r4", name:"Quill Media", email:"admin@quill.media", segment:"waiting", tag:"RENEWAL",
+      stats:{ value:6200, items:15, avg:413, predValue:8100 }, risk:29, playbook:"nudge",
+      nba:"Light-touch renewal nudge — small account, steady usage, no risk signals.",
+      factors:[
+        { pts:18, src:"HubSpot", label:"Contract ends in 41 days" },
+        { pts:11, src:"Product", label:"Single admin — bus-factor risk" },
+      ],
+      timeline:[
+        { t:"−4d", src:"Product", text:"Exported monthly report" },
+      ]},
+  ],
+};
+/* derivation helpers — the UI never hardcodes a number DATA can produce */
+const recordsIn   = (seg) => seg === "all" ? DATA.records : DATA.records.filter(r => r.segment === seg);
+const recoverable = (r)   => Math.round(r.stats.predValue * r.risk / 100);
+const playbookById = Object.fromEntries(DATA.playbooks.map(p => [p.id, p]));
+const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
+
+/* ============================ STATE ============================ */
+const state = {
+  segment: "urgent",
+  recordId: "r1",
+  view: "record",                                   // record | timeline | score
+  on: Object.fromEntries(DATA.playbooks.map(p => [p.id, true])),
+  pushed: false,
+};
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ============================ RENDER ============================ */
+const $ = (id) => document.getElementById(id);
+
+function render() {
+  const segRecs = recordsIn(state.segment);
+  const active  = DATA.records.find(r => r.id === state.recordId) ?? segRecs[0];
+  const seg     = DATA.segments.find(s => s.id === state.segment);
+
+  $("storeName").innerHTML = `${DATA.store.name}<small>${DATA.store.product}</small>`;
+  $("storeMeta").textContent = DATA.store.meta;
+  $("segLabel").textContent = seg.label;
+  $("blurb").textContent = seg.blurb;
+
+  $("tabs").innerHTML = DATA.segments.map(s =>
+    `<button data-seg="${s.id}" aria-pressed="${s.id === state.segment}">${s.label}<span class="count">${recordsIn(s.id).length}</span></button>`).join("");
+
+  $("rows").innerHTML = segRecs.map(r => `
+    <button data-rec="${r.id}" aria-current="${r.id === active.id}">
+      <span class="top"><span>${r.name}</span><span>${r.risk}</span></span>
+      <span class="sub"><span>${state.on[r.playbook] ? fmt(recoverable(r)) + " at risk" : "playbook paused"}</span><span>${r.tag}</span></span>
+    </button>`).join("");
+
+  renderDetail(active);
+  renderPlaybooks(segRecs);
+}
+
+function renderDetail(r) {
+  const initials = r.name.split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase();
+  const circ = 2 * Math.PI * 26, off = circ * (1 - r.risk / 100);
+  const pb = playbookById[r.playbook], live = state.on[r.playbook];
+  const views = ["record","timeline","score"];
+  const maxPts = Math.max(...r.factors.map(f => f.pts));
+
+  const bodies = {
+    record: `
+      <div class="stat-strip">
+        <div><div class="k">Lifetime value</div><div class="v">${fmt(r.stats.value)}</div></div>
+        <div><div class="k">Activity</div><div class="v">${r.stats.items}</div></div>
+        <div><div class="k">Average</div><div class="v">${fmt(r.stats.avg)}</div></div>
+        <div><div class="k">Predicted</div><div class="v">${fmt(r.stats.predValue)}</div></div>
+      </div>`,
+    timeline: `<ol class="tl">${r.timeline.map(e =>
+      `<li><span class="t">${e.t}</span><span class="chip">${e.src}</span>${e.text}</li>`).join("")}</ol>`,
+    score: r.factors.map((f,i) => `
+      <div class="factor">
+        <div><span class="chip">${f.src}</span>${f.label}
+          <div class="bar"><i style="width:${REDUCE ? (f.pts/maxPts*100)+'%' : '0'}" data-w="${f.pts/maxPts*100}%"></i></div>
+        </div><span class="pts">+${f.pts}</span>
+      </div>`).join("") +
+      `<div style="display:flex;justify-content:space-between;margin-top:1rem;padding-top:.7rem;border-top:1px solid var(--line)">
+        <span style="color:var(--mut)">Composite risk score</span><b style="color:var(--accent)">${r.risk}/100</b></div>`,
+  };
+
+  $("detail").innerHTML = `
+    <div class="who">
+      <div class="avatar">${initials}</div>
+      <div><h3>${r.name} <span class="chip">${r.tag}</span></h3><div class="mail">${r.email}</div></div>
+      <div class="dial">
+        <svg viewBox="0 0 64 64" width="64" height="64">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,247,233,.1)" stroke-width="5"/>
+          <circle cx="32" cy="32" r="26" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"
+            stroke-dasharray="${circ}" stroke-dashoffset="${REDUCE ? off : circ}" data-off="${off}"
+            style="transition:stroke-dashoffset .8s cubic-bezier(.22,1,.36,1)"/>
+        </svg><div class="num">${r.risk}</div>
+      </div>
+    </div>
+    <div class="views" role="tablist">${views.map(v =>
+      `<button role="tab" data-view="${v}" aria-selected="${v === state.view}">${v[0].toUpperCase()+v.slice(1)}</button>`).join("")}</div>
+    <div class="body">${bodies[state.view]}</div>
+    <div class="nba">
+      <span class="label">Next best action</span>
+      <p>${r.nba}</p>
+      ${live
+        ? `<button class="cta" data-push ${state.pushed ? "disabled" : ""}>${state.pushed ? "✓ Queued to " + pb.channels.join(" + ") : "Push to tools →"}</button>
+           ${state.pushed ? "" : pb.channels.map(c => `<span class="chip">${c}</span>`).join("")}`
+        : `<span style="color:var(--mut);font-size:.76rem">"${pb.name}" is paused — </span>
+           <button class="cta" data-enable="${pb.id}" style="background:var(--card);color:var(--ink);border:1px solid var(--line)">Enable</button>`}
+    </div>`;
+
+  if (!REDUCE) requestAnimationFrame(() => requestAnimationFrame(() => {
+    const dial = $("detail").querySelector("[data-off]");
+    if (dial) dial.style.strokeDashoffset = dial.dataset.off;
+    $("detail").querySelectorAll(".bar i").forEach(b => b.style.width = b.dataset.w);
+  }));
+}
+
+function renderPlaybooks(segRecs) {
+  const ids = DATA.segmentPlaybooks[state.segment];
+  $("liveCount").textContent = ids.filter(id => state.on[id]).length + "/" + ids.length + " live";
+  $("wfList").innerHTML = ids.map(id => { const p = playbookById[id]; return `
+    <div class="wf ${state.on[id] ? "" : "off"}">
+      <div class="head">
+        <div><h4>${p.name}</h4><div class="trig">${p.trigger}</div></div>
+        <input type="checkbox" class="switch" data-toggle="${id}" ${state.on[id] ? "checked" : ""} aria-label="${p.name}">
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:.5rem;align-items:flex-end">
+        <div>${p.channels.map(c => `<span class="chip">${c}</span>`).join("")}</div>
+        <div><div class="money">${fmt(p.monthly)}/mo</div><div class="enr">${p.enrolled} enrolled</div></div>
+      </div>
+    </div>`; }).join("");
+
+  const total = segRecs.filter(r => state.on[r.playbook]).reduce((s,r) => s + recoverable(r), 0);
+  tweenUsd($("totalUsd"), total);
+  $("totalYr").textContent = fmt(total * 12) + " / yr · expected value at risk";
+}
+
+/* animated count-up: tween from previous value (snap under reduced motion) */
+let usdPrev = 0, usdRaf = 0;
+function tweenUsd(el, to) {
+  cancelAnimationFrame(usdRaf);
+  if (REDUCE) { el.textContent = fmt(to); usdPrev = to; return; }
+  const from = usdPrev, t0 = performance.now(), dur = 600;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(from + (to - from) * e);
+    if (k < 1) usdRaf = requestAnimationFrame(step);
+  };
+  usdRaf = requestAnimationFrame(step);
+  usdPrev = to;
+}
+
+/* ============================ EVENTS (delegated) ============================ */
+let pushTimer = 0;
+$("console").addEventListener("click", (e) => {
+  const seg = e.target.closest("[data-seg]");
+  const rec = e.target.closest("[data-rec]");
+  const view = e.target.closest("[data-view]");
+  const push = e.target.closest("[data-push]");
+  const enable = e.target.closest("[data-enable]");
+  if (seg)   { state.segment = seg.dataset.seg; state.recordId = recordsIn(state.segment)[0].id; state.view = "record"; state.pushed = false; }
+  else if (rec)  { state.recordId = rec.dataset.rec; state.pushed = false; }
+  else if (view) { state.view = view.dataset.view; }
+  else if (enable) { state.on[enable.dataset.enable] = true; }
+  else if (push) {
+    state.pushed = true; render();
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => { state.pushed = false; render(); }, 2400);
+    return;
+  } else return;
+  render();
+});
+$("console").addEventListener("change", (e) => {
+  const t = e.target.closest("[data-toggle]");
+  if (!t) return;
+  state.on[t.dataset.toggle] = t.checked;
+  state.pushed = false;
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
