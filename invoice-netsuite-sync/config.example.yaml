@@ -1,0 +1,63 @@
+# Invoice → NetSuite sync. Copy to config.yaml and edit.
+# Credentials are NOT stored here — see .env.example.
+
+watch:
+  # The folder checked every morning. A local path, or a synced Google Drive /
+  # Dropbox / OneDrive / SharePoint folder — anything the machine sees as a folder.
+  folder: ~/Invoices/Inbox
+  recursive: true
+  patterns: ["*.pdf", "*.PDF"]
+  # A file must sit unchanged this long before it is read, so a PDF still being
+  # copied or synced is left for the next run instead of being read half-written.
+  settle_seconds: 15
+  # Optional: where a PDF moves once its bill posts. Leave unset to leave files alone
+  # (the ledger prevents reprocessing either way).
+  archive_folder: ~/Invoices/Posted
+
+state:
+  ledger: state/ledger.sqlite3   # what has already been posted; do not delete
+  runs: state/runs               # one JSON + Markdown report per run
+
+netsuite:
+  account_id: "1234567"          # or 1234567_SB1 for a sandbox
+  subsidiary_id: "1"             # required on OneWorld accounts
+  currency_id: "1"               # 1 = USD in most accounts; omit for the vendor default
+  default_expense_account: ""    # internal ID of the GL account when nothing else matches
+  department_id: ""
+  class_id: ""
+  location_id: ""
+  # 1 = Pending Approval, 2 = Approved. Keep this at 1 so a person still approves
+  # every bill this automation creates.
+  approval_status: "1"
+  custom_form_id: ""
+
+posting:
+  # An invoice posts unattended only if every required field was read at least this
+  # confidently. "high" means an explicit label was found and corroborated.
+  min_confidence: high
+  # Bills above this go to the review queue no matter how clean the extraction.
+  max_auto_amount: "10000.00"
+  # With this on, a vendor that has no rule below is never posted automatically.
+  require_known_vendor: true
+  # Split the bill into one expense line per detail row when the rows reconcile.
+  post_line_items: true
+
+# Map each vendor's printed name onto their NetSuite record. Find internal IDs with:
+#   invoice-sync vendors "harlow"
+vendors:
+  - name: Harlow Brandt & Quinn
+    match: ["Harlow Brandt", "Harlow Brandt & Quinn"]
+    netsuite_vendor_id: "REPLACE_ME"
+    expense_account: "REPLACE_ME"   # e.g. the internal ID of 6300 Legal Services
+    # department: ""
+    # class: ""
+    # location: ""
+    auto_post: true
+
+# Codes printed on the invoice ("Outside Expense - Legal Services - 630") mapped to
+# NetSuite GL account internal IDs. Takes precedence over the vendor's account.
+expense_accounts:
+  "630": "REPLACE_ME"
+
+notifications:
+  email: ""   # where the daily summary goes, if you wire one up

@@ -1,0 +1,13 @@
+# Credentials and site-specific config
+.env
+config.yaml
+# ...except the demo's, which points at the checked-in sample invoice
+!demo/config.yaml
+
+# Runtime state: the ledger, run reports, logs
+state/
+demo/state/
+
+__pycache__/
+*.py[cod]
+.pytest_cache/

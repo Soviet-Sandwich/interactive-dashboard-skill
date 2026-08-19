@@ -1,0 +1,25 @@
+watch:
+  folder: inbox
+  recursive: true
+  # The demo runs against files that were just checked out, so read them immediately
+  # rather than waiting for the usual settle window.
+  settle_seconds: 0
+state:
+  ledger: state/ledger.sqlite3
+  runs: state/runs
+netsuite:
+  account_id: "1234567_SB1"
+  subsidiary_id: "2"
+  currency_id: "1"
+  approval_status: "1"
+posting:
+  min_confidence: high
+  max_auto_amount: "10000.00"
+  require_known_vendor: true
+vendors:
+  - name: Harlow Brandt & Quinn
+    match: ["Harlow Brandt"]
+    netsuite_vendor_id: "482"
+    expense_account: "191"
+expense_accounts:
+  "630": "191"
